@@ -41,4 +41,37 @@ db.exec(`
   );
 
   CREATE INDEX IF NOT EXISTS idx_history_session ON draft_history(session_code);
+
+  CREATE TABLE IF NOT EXISTS retake_sessions (
+    code TEXT PRIMARY KEY,
+    status TEXT NOT NULL DEFAULT 'waiting',
+    host_player_id TEXT,
+    map_candidates TEXT,
+    map_votes TEXT NOT NULL DEFAULT '{}',
+    chosen_map TEXT,
+    created_at INTEGER NOT NULL
+  );
+
+  CREATE TABLE IF NOT EXISTS retake_players (
+    id TEXT PRIMARY KEY,
+    session_code TEXT NOT NULL REFERENCES retake_sessions(code),
+    name TEXT NOT NULL,
+    token TEXT NOT NULL,
+    join_order INTEGER NOT NULL,
+    team TEXT,
+    assigned_agent TEXT,
+    created_at INTEGER NOT NULL
+  );
+
+  CREATE INDEX IF NOT EXISTS idx_retake_players_session ON retake_players(session_code);
+
+  CREATE TABLE IF NOT EXISTS retake_team_draft (
+    session_code TEXT NOT NULL REFERENCES retake_sessions(code),
+    team TEXT NOT NULL,
+    turn_order TEXT,
+    current_turn_index INTEGER NOT NULL DEFAULT 0,
+    agent_pool TEXT,
+    current_choices TEXT,
+    PRIMARY KEY (session_code, team)
+  );
 `);

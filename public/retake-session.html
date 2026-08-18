@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Valorant Roulette — 3v3 Retake Session</title>
+  <link rel="stylesheet" href="/css/style.css" />
+</head>
+<body>
+  <main class="page">
+    <h1>3v3 Retake Roulette</h1>
+
+    <section id="join-section" class="card hidden">
+      <h2>Enter your name to join</h2>
+      <form id="join-form">
+        <label for="join-name">Your name</label>
+        <input id="join-name" name="name" maxlength="24" placeholder="e.g. Liam" required />
+        <p id="join-error" class="error" role="alert"></p>
+        <button type="submit">Join session</button>
+      </form>
+    </section>
+
+    <section id="app-section" class="hidden">
+      <div class="session-header card">
+        <div>
+          <span class="label">Session code</span>
+          <span id="code-label" class="code"></span>
+        </div>
+        <div class="invite">
+          <input id="invite-link" readonly />
+          <button id="copy-link" type="button">Copy link</button>
+          <span id="copy-status" class="copy-status"></span>
+        </div>
+      </div>
+
+      <div id="map-banner" class="card map-banner hidden">
+        <img id="map-banner-icon" class="map-banner-icon" alt="" />
+        <div>
+          <span class="label">Map</span>
+          <span id="map-banner-name" class="map-banner-name"></span>
+        </div>
+      </div>
+
+      <div id="lobby-card" class="card hidden">
+        <h2>Players (<span id="lobby-count">0</span>/6)</h2>
+        <ul id="lobby-list" class="player-list"></ul>
+      </div>
+
+      <div id="teams-card" class="card hidden">
+        <h2>Set teams</h2>
+        <div class="teams-columns">
+          <div class="team-column">
+            <h3>Team A</h3>
+            <ul id="team-a-list" class="player-list"></ul>
+          </div>
+          <div class="team-column">
+            <h3>Team B</h3>
+            <ul id="team-b-list" class="player-list"></ul>
+          </div>
+          <div class="team-column">
+            <h3>Unassigned</h3>
+            <ul id="team-unassigned-list" class="player-list"></ul>
+          </div>
+        </div>
+        <p id="teams-status-message" class="status-message"></p>
+        <div id="teams-host-controls" class="hidden">
+          <button id="randomize-teams-button" type="button">Randomize teams</button>
+          <button id="confirm-teams-button" type="button">Confirm teams &amp; vote map</button>
+        </div>
+      </div>
+
+      <div id="map-vote-card" class="card hidden">
+        <h2>Vote for the map</h2>
+        <div id="map-vote-choices" class="map-choices"></div>
+        <p id="map-vote-status" class="status-message"></p>
+      </div>
+
+      <div id="draft-card" class="card hidden">
+        <div class="teams-columns teams-columns--draft">
+          <div class="team-column">
+            <h3>Team A</h3>
+            <ul id="draft-list-a" class="player-list"></ul>
+          </div>
+          <div class="team-column">
+            <h3>Team B</h3>
+            <ul id="draft-list-b" class="player-list"></ul>
+          </div>
+        </div>
+        <p id="draft-status-message" class="status-message"></p>
+        <div id="draft-choices" class="choices hidden"></div>
+      </div>
+
+      <p id="retake-action-error" class="error" role="alert"></p>
+    </section>
+  </main>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script type="module" src="/js/client/retake-session.js"></script>
+</body>
+</html>

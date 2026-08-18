@@ -21,9 +21,19 @@ body {
 }
 
 .page {
-  max-width: 720px;
+  max-width: 860px;
   margin: 0 auto;
   padding: 2.5rem 1.25rem 4rem;
+}
+
+.mode-link {
+  color: var(--text-dim);
+  margin: 0 0 1.5rem;
+  font-size: 0.9rem;
+}
+
+.mode-link a {
+  color: var(--accent);
 }
 
 h1 {
@@ -310,4 +320,143 @@ button:disabled {
 
 .history-results li span:last-child {
   font-weight: 600;
+}
+
+/* --- 3v3 Retake mode --- */
+
+.map-banner {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+
+.map-banner-icon {
+  width: 96px;
+  height: 54px;
+  object-fit: cover;
+  border-radius: 6px;
+  flex-shrink: 0;
+}
+
+.map-banner-name {
+  display: block;
+  font-size: 1.3rem;
+  font-weight: 700;
+}
+
+.teams-columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 1rem;
+  margin: 1rem 0;
+}
+
+.teams-columns--draft {
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+}
+
+.team-column {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 0.75rem;
+  min-height: 3rem;
+}
+
+.team-column h3 {
+  margin: 0 0 0.5rem;
+  font-size: 0.85rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-dim);
+}
+
+.team-column .player-list {
+  min-height: 1.5rem;
+}
+
+.team-assign-controls {
+  display: flex;
+  gap: 0.3rem;
+}
+
+.team-assign-button {
+  padding: 0.25rem 0.55rem;
+  font-size: 0.75rem;
+  background: transparent;
+  border: 1px solid var(--border);
+  color: var(--text-dim);
+}
+
+.team-assign-button:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+.team-assign-button--active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+
+.team-assign-button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+#teams-host-controls {
+  display: flex;
+  gap: 0.75rem;
+  margin-top: 0.5rem;
+}
+
+#randomize-teams-button {
+  background: transparent;
+  border: 1px solid var(--accent);
+  color: var(--text);
+}
+
+#randomize-teams-button:hover:not(:disabled) {
+  background: rgba(255, 70, 85, 0.12);
+}
+
+.map-choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 1rem;
+  margin: 1rem 0;
+}
+
+.map-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0;
+  border-radius: 8px;
+  background: #0c141c;
+  border: 2px solid var(--border);
+  color: var(--text);
+  overflow: hidden;
+  text-align: left;
+}
+
+.map-card:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+
+.map-card--selected {
+  border-color: var(--accent);
+  background: rgba(255, 70, 85, 0.1);
+}
+
+.map-card-image {
+  width: 100%;
+  height: 110px;
+  object-fit: cover;
+  display: block;
+}
+
+.map-card-name {
+  padding: 0 0.85rem 0.85rem;
+  font-size: 1.05rem;
+  font-weight: 700;
 }

@@ -3,6 +3,8 @@ import { db } from "./db";
 import { ApiError } from "./apiError";
 import { emitSessionUpdate } from "./events";
 import { AGENTS, allAgentIds, getAgent } from "./agents";
+import { sampleN, shuffle } from "./random";
+import { randomId, randomToken } from "./ids";
 import {
   MAX_PLAYERS,
   MIN_PLAYERS_TO_START,
@@ -40,25 +42,8 @@ interface HistoryRow {
   results: string; // JSON: { playerId: string; agentId: string }[]
 }
 
-function randomId(): string {
-  return crypto.randomBytes(12).toString("hex");
-}
-
-function randomToken(): string {
-  return crypto.randomBytes(24).toString("hex");
-}
-
-function shuffle<T>(items: T[]): T[] {
-  const result = items.slice();
-  for (let i = result.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [result[i], result[j]] = [result[j], result[i]];
-  }
-  return result;
-}
-
 function sampleTwo(pool: string[]): string[] {
-  return shuffle(pool).slice(0, 2);
+  return sampleN(pool, 2);
 }
 
 function generateSessionCode(): string {

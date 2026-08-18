@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Valorant Roulette — 3v3 Retake</title>
+  <link rel="stylesheet" href="/css/style.css" />
+</head>
+<body>
+  <main class="page">
+    <h1>3v3 Retake Roulette</h1>
+    <p class="subtitle">6 players, 2 teams of 3. Vote on a map, then each team blind-drafts agents — nobody sees the other side until both teams are set.</p>
+    <p class="mode-link"><a href="/">← Back to the 5-player free-for-all draft</a></p>
+
+    <div class="card-grid">
+      <section class="card">
+        <h2>Create a session</h2>
+        <form id="create-form">
+          <label for="create-name">Your name</label>
+          <input id="create-name" name="name" maxlength="24" placeholder="e.g. Liam" required />
+          <p id="create-error" class="error" role="alert"></p>
+          <button id="create-submit" type="submit">Create session</button>
+        </form>
+      </section>
+
+      <section class="card">
+        <h2>Join a session</h2>
+        <form id="join-form">
+          <label for="join-code">Session code</label>
+          <input id="join-code" name="code" maxlength="6" placeholder="e.g. K7QX2M" required />
+          <p id="join-error" class="error" role="alert"></p>
+          <button type="submit">Join session</button>
+        </form>
+      </section>
+    </div>
+  </main>
+
+  <script type="module" src="/js/client/retake-home.js"></script>
+</body>
+</html>

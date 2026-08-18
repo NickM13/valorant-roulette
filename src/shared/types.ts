@@ -81,3 +81,102 @@ export interface PickAgentRequest {
 export interface ApiErrorResponse {
   error: string;
 }
+
+// ---------------------------------------------------------------------
+// 3v3 Retake mode: 6 players, host-assigned teams, a map vote, then both
+// teams independently run the same two-choice draft — blind to each
+// other's picks until both teams finish.
+// ---------------------------------------------------------------------
+
+export type RetakeStatus = "waiting" | "teams" | "map_vote" | "drafting" | "complete";
+export type RetakeTeamId = "A" | "B";
+
+export interface MapInfo {
+  id: string;
+  name: string;
+  icon: string;
+}
+
+export interface RetakePlayerPublic {
+  id: string;
+  name: string;
+  joinOrder: number;
+  isHost: boolean;
+  team: RetakeTeamId | null;
+  // True once this player has locked in an agent, regardless of whether
+  // the viewer is allowed to see WHICH agent (see assignedAgent below).
+  hasPicked: boolean;
+  // Null if unassigned, or if this player is on the other team and that
+  // team hasn't finished drafting yet from the current viewer's POV.
+  assignedAgent: AgentInfo | null;
+}
+
+export interface RetakeTeamPublic {
+  id: RetakeTeamId;
+  players: RetakePlayerPublic[];
+  // Both null unless the viewer can see this team's live draft (their own
+  // team, or any team once the whole session is complete).
+  currentTurnPlayerId: string | null;
+  currentChoices: AgentInfo[] | null;
+  done: boolean;
+}
+
+export interface RetakeMapVote {
+  candidates: MapInfo[];
+  // Player ids who have voted so far — reveals THAT they voted, not WHAT,
+  // until the vote resolves.
+  votedPlayerIds: string[];
+  myVote: string | null;
+  chosenMap: MapInfo | null;
+  tally: Record<string, number> | null;
+}
+
+export interface RetakeSessionState {
+  code: string;
+  status: RetakeStatus;
+  hostPlayerId: string | null;
+  requiredPlayers: number;
+  players: RetakePlayerPublic[];
+  teamA: RetakeTeamPublic | null;
+  teamB: RetakeTeamPublic | null;
+  mapVote: RetakeMapVote | null;
+}
+
+export interface CreateRetakeSessionRequest {
+  name: string;
+}
+
+export interface CreateRetakeSessionResponse {
+  code: string;
+  playerId: string;
+  token: string;
+  state: RetakeSessionState;
+}
+
+export interface JoinRetakeSessionRequest {
+  name: string;
+}
+
+export interface JoinRetakeSessionResponse {
+  playerId: string;
+  token: string;
+  state: RetakeSessionState;
+}
+
+export interface RetakeAuthRequest {
+  playerId: string;
+  token: string;
+}
+
+export interface AssignTeamRequest extends RetakeAuthRequest {
+  targetPlayerId: string;
+  team: RetakeTeamId | null;
+}
+
+export interface VoteMapRequest extends RetakeAuthRequest {
+  mapId: string;
+}
+
+export interface RetakePickAgentRequest extends RetakeAuthRequest {
+  agentId: string;
+}

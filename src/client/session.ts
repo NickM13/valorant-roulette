@@ -1,5 +1,6 @@
 import { apiPost } from "./api.js";
 import { loadIdentity, saveIdentity, type StoredIdentity } from "./storage.js";
+import { agentIconImg } from "./icons.js";
 import type {
   AgentInfo,
   DraftHistoryEntry,
@@ -43,15 +44,6 @@ inviteLinkInput.value = `${window.location.origin}/s/${code}`;
 
 let identity: StoredIdentity | null = loadIdentity(code);
 let latestState: SessionState | null = null;
-
-function agentIconImg(agent: AgentInfo, className: string): HTMLImageElement {
-  const img = document.createElement("img");
-  img.src = agent.icon;
-  img.alt = agent.name;
-  img.className = className;
-  img.loading = "lazy";
-  return img;
-}
 
 function render(state: SessionState): void {
   latestState = state;
