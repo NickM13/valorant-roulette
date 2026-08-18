@@ -47,11 +47,14 @@ const AGENT_SEEDS: AgentSeed[] = [
   { id: "veto", name: "Veto", role: "Sentinel" },
 ];
 
+// Icons live at public/img/agents/<id>.png (downloaded once from a public
+// Valorant data API and resized down to icon size — see README).
 export const AGENTS: readonly AgentInfo[] = AGENT_SEEDS.map((seed) => ({
   id: seed.id,
   name: seed.name,
   role: seed.role,
   color: ROLE_COLORS[seed.role],
+  icon: `/img/agents/${seed.id}.png`,
 }));
 
 const AGENTS_BY_ID = new Map(AGENTS.map((agent) => [agent.id, agent]));

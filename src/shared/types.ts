@@ -10,6 +10,7 @@ export interface AgentInfo {
   name: string;
   role: string;
   color: string;
+  icon: string;
 }
 
 export interface PlayerPublic {

@@ -179,9 +179,30 @@ button:disabled {
 }
 
 .player-agent {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
   font-size: 0.9rem;
   color: var(--text-dim);
   font-weight: 600;
+}
+
+.agent-icon {
+  display: block;
+  flex-shrink: 0;
+  border-radius: 6px;
+  background: #0c141c;
+  object-fit: cover;
+}
+
+.agent-icon--small {
+  width: 24px;
+  height: 24px;
+}
+
+.agent-icon--large {
+  width: 56px;
+  height: 56px;
 }
 
 .status-message {

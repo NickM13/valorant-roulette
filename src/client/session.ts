@@ -44,6 +44,15 @@ inviteLinkInput.value = `${window.location.origin}/s/${code}`;
 let identity: StoredIdentity | null = loadIdentity(code);
 let latestState: SessionState | null = null;
 
+function agentIconImg(agent: AgentInfo, className: string): HTMLImageElement {
+  const img = document.createElement("img");
+  img.src = agent.icon;
+  img.alt = agent.name;
+  img.className = className;
+  img.loading = "lazy";
+  return img;
+}
+
 function render(state: SessionState): void {
   latestState = state;
   codeLabel.textContent = state.code;
@@ -64,8 +73,11 @@ function render(state: SessionState): void {
     const agentSpan = document.createElement("span");
     agentSpan.className = "player-agent";
     if (player.assignedAgent) {
-      agentSpan.textContent = player.assignedAgent.name;
       agentSpan.style.color = player.assignedAgent.color;
+      agentSpan.appendChild(agentIconImg(player.assignedAgent, "agent-icon agent-icon--small"));
+      const label = document.createElement("span");
+      label.textContent = player.assignedAgent.name;
+      agentSpan.appendChild(label);
     } else if (player.id === state.currentTurnPlayerId) {
       agentSpan.textContent = "picking…";
     } else {
@@ -147,7 +159,19 @@ function renderChoiceCard(agent: AgentInfo): HTMLButtonElement {
   button.type = "button";
   button.className = "agent-card";
   button.style.setProperty("--agent-color", agent.color);
-  button.innerHTML = `<span class="agent-role">${agent.role}</span><span class="agent-name">${agent.name}</span>`;
+
+  button.appendChild(agentIconImg(agent, "agent-icon agent-icon--large"));
+
+  const roleSpan = document.createElement("span");
+  roleSpan.className = "agent-role";
+  roleSpan.textContent = agent.role;
+  button.appendChild(roleSpan);
+
+  const nameSpan = document.createElement("span");
+  nameSpan.className = "agent-name";
+  nameSpan.textContent = agent.name;
+  button.appendChild(nameSpan);
+
   button.addEventListener("click", () => pick(agent.id));
   return button;
 }
