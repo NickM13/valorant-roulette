@@ -181,10 +181,18 @@ button:disabled {
 .player-agent {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   gap: 0.4rem;
   font-size: 0.9rem;
   color: var(--text-dim);
   font-weight: 600;
+}
+
+.choice-separator {
+  font-weight: 400;
+  font-style: italic;
+  color: var(--text-dim);
 }
 
 .agent-icon {

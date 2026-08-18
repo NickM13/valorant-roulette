@@ -78,6 +78,19 @@ function render(state: SessionState): void {
       const label = document.createElement("span");
       label.textContent = player.assignedAgent.name;
       agentSpan.appendChild(label);
+    } else if (player.id === state.currentTurnPlayerId && state.currentChoices) {
+      state.currentChoices.forEach((choice, index) => {
+        if (index > 0) {
+          const separator = document.createElement("span");
+          separator.className = "choice-separator";
+          separator.textContent = "or";
+          agentSpan.appendChild(separator);
+        }
+        agentSpan.appendChild(agentIconImg(choice, "agent-icon agent-icon--small"));
+        const label = document.createElement("span");
+        label.textContent = choice.name;
+        agentSpan.appendChild(label);
+      });
     } else if (player.id === state.currentTurnPlayerId) {
       agentSpan.textContent = "picking…";
     } else {
