@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Valorant Roulette — Session</title>
+  <link rel="stylesheet" href="/css/style.css" />
+</head>
+<body>
+  <main class="page">
+    <h1>Valorant Roulette</h1>
+
+    <section id="join-section" class="card hidden">
+      <h2>Enter your name to join</h2>
+      <form id="join-form">
+        <label for="join-name">Your name</label>
+        <input id="join-name" name="name" maxlength="24" placeholder="e.g. Liam" required />
+        <p id="join-error" class="error" role="alert"></p>
+        <button type="submit">Join session</button>
+      </form>
+    </section>
+
+    <section id="app-section" class="hidden">
+      <div class="session-header card">
+        <div>
+          <span class="label">Session code</span>
+          <span id="code-label" class="code"></span>
+        </div>
+        <div class="invite">
+          <input id="invite-link" readonly />
+          <button id="copy-link" type="button">Copy link</button>
+          <span id="copy-status" class="copy-status"></span>
+        </div>
+      </div>
+
+      <div class="card">
+        <ul id="player-list" class="player-list"></ul>
+      </div>
+
+      <div class="card">
+        <p id="status-message" class="status-message"></p>
+        <button id="start-button" class="hidden" type="button">Start draft</button>
+        <button id="restart-button" class="hidden" type="button">Draft again</button>
+        <div id="choices" class="choices hidden"></div>
+        <p id="action-error" class="error" role="alert"></p>
+      </div>
+
+      <section id="history-section" class="card hidden">
+        <h2>Previous drafts</h2>
+        <ul id="history-list" class="history-list"></ul>
+      </section>
+    </section>
+  </main>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script type="module" src="/js/client/session.js"></script>
+</body>
+</html>
