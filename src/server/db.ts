@@ -86,3 +86,18 @@ db.exec(`
 
   CREATE INDEX IF NOT EXISTS idx_retake_history_session ON retake_history(session_code);
 `);
+
+// Simple additive migrations: CREATE TABLE IF NOT EXISTS above only shapes a
+// brand-new database, so columns added after the fact need to be patched
+// onto whatever table already exists (including this app's own earlier
+// installs). Safe to run on every startup — no-ops once the column exists.
+function addColumnIfMissing(table: string, column: string, definition: string): void {
+  const columns = db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[];
+  if (!columns.some((c) => c.name === column)) {
+    db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
+  }
+}
+
+addColumnIfMissing("sessions", "pick_deadline", "INTEGER");
+addColumnIfMissing("retake_sessions", "map_vote_deadline", "INTEGER");
+addColumnIfMissing("retake_team_draft", "pick_deadline", "INTEGER");

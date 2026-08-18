@@ -7,6 +7,8 @@ import { getMap, allMapIds } from "./maps";
 import { sampleN, shuffle } from "./random";
 import { randomId, randomToken } from "./ids";
 import {
+  MAP_VOTE_TIMEOUT_MS,
+  PICK_TIMEOUT_MS,
   RETAKE_MAP_VOTE_CANDIDATES,
   RETAKE_PLAYERS_PER_TEAM,
   RETAKE_REQUIRED_PLAYERS,
@@ -29,6 +31,7 @@ interface RetakeSessionRow {
   map_candidates: string | null; // JSON string[]
   map_votes: string; // JSON: { [playerId]: mapId }
   chosen_map: string | null;
+  map_vote_deadline: number | null; // epoch ms
   created_at: number;
 }
 
@@ -50,6 +53,7 @@ interface RetakeTeamDraftRow {
   current_turn_index: number;
   agent_pool: string | null; // JSON string[]
   current_choices: string | null; // JSON string[]
+  pick_deadline: number | null; // epoch ms
 }
 
 interface RetakeHistoryRow {
@@ -113,6 +117,121 @@ function requireHost(session: RetakeSessionRow, player: RetakePlayerRow): void {
   }
 }
 
+// In-memory timers — lost on process restart, but resumeTimers() (called
+// once at server startup) reschedules any still-pending ones from the
+// deadlines persisted in the DB, firing immediately for any whose deadline
+// already passed while the process was down.
+const mapVoteTimers = new Map<string, NodeJS.Timeout>();
+const teamPickTimers = new Map<string, NodeJS.Timeout>();
+
+function teamTimerKey(code: string, team: RetakeTeamId): string {
+  return `${code}:${team}`;
+}
+
+function clearMapVoteTimer(code: string): void {
+  const timer = mapVoteTimers.get(code);
+  if (timer) {
+    clearTimeout(timer);
+    mapVoteTimers.delete(code);
+  }
+}
+
+function scheduleMapVoteTimer(code: string, deadline: number): void {
+  clearMapVoteTimer(code);
+  const delay = Math.max(0, deadline - Date.now());
+  const timer = setTimeout(() => mapVoteTimeout(code), delay);
+  timer.unref();
+  mapVoteTimers.set(code, timer);
+}
+
+function clearTeamPickTimer(code: string, team: RetakeTeamId): void {
+  const key = teamTimerKey(code, team);
+  const timer = teamPickTimers.get(key);
+  if (timer) {
+    clearTimeout(timer);
+    teamPickTimers.delete(key);
+  }
+}
+
+function scheduleTeamPickTimer(code: string, team: RetakeTeamId, deadline: number): void {
+  clearTeamPickTimer(code, team);
+  const delay = Math.max(0, deadline - Date.now());
+  const timer = setTimeout(() => teamPickTimeout(code, team), delay);
+  timer.unref();
+  teamPickTimers.set(teamTimerKey(code, team), timer);
+}
+
+// Fires when a map vote's 30s window elapses without everyone voting —
+// resolves using whichever votes exist (most-voted wins, ties broken
+// randomly), which also correctly handles zero votes: every candidate ties
+// at 0, so the existing tie-break just picks one at random.
+function mapVoteTimeout(code: string): void {
+  mapVoteTimers.delete(code);
+  const session = getSessionRow(code);
+  if (!session || session.status !== "map_vote") return;
+
+  const candidates: string[] = session.map_candidates ? JSON.parse(session.map_candidates) : [];
+  if (candidates.length === 0) return;
+
+  const votes: Record<string, string> = JSON.parse(session.map_votes || "{}");
+  const players = getPlayerRows(code);
+  try {
+    resolveMapVote(code, candidates, players, votes);
+    emitRetakeUpdate(code);
+  } catch (err) {
+    console.error(`Map vote timeout resolution failed for ${code}:`, err);
+  }
+}
+
+// Fires when a team's 30s pick window elapses — locks in a random one of
+// the current turn player's two offered agents on their behalf.
+function teamPickTimeout(code: string, team: RetakeTeamId): void {
+  teamPickTimers.delete(teamTimerKey(code, team));
+  const session = getSessionRow(code);
+  if (!session || session.status !== "drafting") return;
+
+  const draft = getTeamDraftRow(code, team);
+  if (!draft) return;
+
+  const turnOrder = JSON.parse(draft.turn_order ?? "[]") as string[];
+  const currentPlayerId = turnOrder[draft.current_turn_index];
+  if (!currentPlayerId) return;
+
+  const choices = JSON.parse(draft.current_choices ?? "[]") as string[];
+  if (choices.length === 0) return;
+
+  const agentId = sampleN(choices, 1)[0];
+  try {
+    applyRetakePick(session, team, currentPlayerId, agentId);
+    emitRetakeUpdate(code);
+  } catch (err) {
+    console.error(`Auto-pick failed for retake session ${code} team ${team}:`, err);
+  }
+}
+
+export function resumeTimers(): void {
+  const voteRows = db
+    .prepare(
+      "SELECT code, map_vote_deadline FROM retake_sessions WHERE status = 'map_vote' AND map_vote_deadline IS NOT NULL"
+    )
+    .all() as { code: string; map_vote_deadline: number }[];
+  for (const row of voteRows) {
+    scheduleMapVoteTimer(row.code, row.map_vote_deadline);
+  }
+
+  const pickRows = db
+    .prepare(
+      `SELECT rtd.session_code AS code, rtd.team, rtd.pick_deadline
+       FROM retake_team_draft rtd
+       JOIN retake_sessions rs ON rs.code = rtd.session_code
+       WHERE rs.status = 'drafting' AND rtd.pick_deadline IS NOT NULL`
+    )
+    .all() as { code: string; team: RetakeTeamId; pick_deadline: number }[];
+  for (const row of pickRows) {
+    scheduleTeamPickTimer(row.code, row.team, row.pick_deadline);
+  }
+}
+
 function normalizeName(raw: unknown): string {
   const name = typeof raw === "string" ? raw.trim() : "";
   if (!name) throw new ApiError(400, "Name is required.");
@@ -159,6 +278,7 @@ function toTeamPublic(
     currentChoices: currentChoiceIds
       ? currentChoiceIds.map((id) => getAgent(id)).filter((a): a is NonNullable<typeof a> => !!a)
       : null,
+    pickDeadline: visible ? draft?.pick_deadline ?? null : null,
     done: teamPlayers.length === RETAKE_PLAYERS_PER_TEAM && teamPlayers.every((p) => p.assigned_agent),
   };
 }
@@ -221,6 +341,7 @@ function getStateForViewer(code: string, viewerPlayerId: string | null): RetakeS
               return acc;
             }, {})
           : null,
+        voteDeadline: session.map_vote_deadline,
       }
     : null;
 
@@ -382,10 +503,13 @@ export function confirmTeams(code: string, playerId: string, token: string): Ret
   }
 
   const candidates = sampleN(allMapIds(), RETAKE_MAP_VOTE_CANDIDATES);
+  const deadline = Date.now() + MAP_VOTE_TIMEOUT_MS;
 
   db.prepare(
-    "UPDATE retake_sessions SET status = 'map_vote', map_candidates = ?, map_votes = '{}', chosen_map = NULL WHERE code = ?"
-  ).run(JSON.stringify(candidates), code);
+    "UPDATE retake_sessions SET status = 'map_vote', map_candidates = ?, map_votes = '{}', chosen_map = NULL, map_vote_deadline = ? WHERE code = ?"
+  ).run(JSON.stringify(candidates), deadline, code);
+
+  scheduleMapVoteTimer(code, deadline);
 
   return publishAndReturn(code, player.id);
 }
@@ -394,16 +518,50 @@ function beginTeamDraft(code: string, team: RetakeTeamId, teamPlayerIds: string[
   const turnOrder = shuffle(teamPlayerIds);
   const pool = allAgentIds();
   const firstChoices = sampleN(pool, 2);
+  const deadline = Date.now() + PICK_TIMEOUT_MS;
 
   db.prepare(
-    `INSERT INTO retake_team_draft (session_code, team, turn_order, current_turn_index, agent_pool, current_choices)
-     VALUES (?, ?, ?, 0, ?, ?)
+    `INSERT INTO retake_team_draft (session_code, team, turn_order, current_turn_index, agent_pool, current_choices, pick_deadline)
+     VALUES (?, ?, ?, 0, ?, ?, ?)
      ON CONFLICT (session_code, team) DO UPDATE SET
        turn_order = excluded.turn_order,
        current_turn_index = 0,
        agent_pool = excluded.agent_pool,
-       current_choices = excluded.current_choices`
-  ).run(code, team, JSON.stringify(turnOrder), JSON.stringify(pool), JSON.stringify(firstChoices));
+       current_choices = excluded.current_choices,
+       pick_deadline = excluded.pick_deadline`
+  ).run(code, team, JSON.stringify(turnOrder), JSON.stringify(pool), JSON.stringify(firstChoices), deadline);
+
+  scheduleTeamPickTimer(code, team, deadline);
+}
+
+// Shared by voteMap (all 6 voted) and mapVoteTimeout (30s elapsed without
+// everyone voting) — tallies whatever votes exist, picks a winner (ties,
+// including an all-0 tie when nobody voted, broken randomly), and kicks off
+// both teams' drafts.
+function resolveMapVote(
+  code: string,
+  candidates: string[],
+  players: RetakePlayerRow[],
+  votes: Record<string, string>
+): void {
+  const tally = candidates.reduce<Record<string, number>>((acc, id) => {
+    acc[id] = Object.values(votes).filter((v) => v === id).length;
+    return acc;
+  }, {});
+  const maxVotes = Math.max(...Object.values(tally));
+  const winners = candidates.filter((id) => tally[id] === maxVotes);
+  const chosenMap = winners.length === 1 ? winners[0] : sampleN(winners, 1)[0];
+
+  db.transaction(() => {
+    db.prepare(
+      "UPDATE retake_sessions SET map_votes = ?, chosen_map = ?, status = 'drafting', map_vote_deadline = NULL WHERE code = ?"
+    ).run(JSON.stringify(votes), chosenMap, code);
+
+    beginTeamDraft(code, "A", players.filter((p) => p.team === "A").map((p) => p.id));
+    beginTeamDraft(code, "B", players.filter((p) => p.team === "B").map((p) => p.id));
+  })();
+
+  clearMapVoteTimer(code);
 }
 
 export function voteMap(code: string, playerId: string, token: string, mapId: string): RetakeSessionState {
@@ -425,27 +583,11 @@ export function voteMap(code: string, playerId: string, token: string, mapId: st
   const players = getPlayerRows(code);
   const allVoted = players.every((p) => votes[p.id]);
 
-  db.transaction(() => {
-    if (!allVoted) {
-      db.prepare("UPDATE retake_sessions SET map_votes = ? WHERE code = ?").run(JSON.stringify(votes), code);
-      return;
-    }
-
-    const tally = candidates.reduce<Record<string, number>>((acc, id) => {
-      acc[id] = Object.values(votes).filter((v) => v === id).length;
-      return acc;
-    }, {});
-    const maxVotes = Math.max(...Object.values(tally));
-    const winners = candidates.filter((id) => tally[id] === maxVotes);
-    const chosenMap = winners.length === 1 ? winners[0] : sampleN(winners, 1)[0];
-
-    db.prepare(
-      "UPDATE retake_sessions SET map_votes = ?, chosen_map = ?, status = 'drafting' WHERE code = ?"
-    ).run(JSON.stringify(votes), chosenMap, code);
-
-    beginTeamDraft(code, "A", players.filter((p) => p.team === "A").map((p) => p.id));
-    beginTeamDraft(code, "B", players.filter((p) => p.team === "B").map((p) => p.id));
-  })();
+  if (allVoted) {
+    resolveMapVote(code, candidates, players, votes);
+  } else {
+    db.prepare("UPDATE retake_sessions SET map_votes = ? WHERE code = ?").run(JSON.stringify(votes), code);
+  }
 
   return publishAndReturn(code, player.id);
 }
@@ -474,11 +616,71 @@ export function rerollDraft(code: string, playerId: string, token: string): Reta
     db.prepare("UPDATE retake_players SET team = NULL, assigned_agent = NULL WHERE session_code = ?").run(code);
     db.prepare("DELETE FROM retake_team_draft WHERE session_code = ?").run(code);
     db.prepare(
-      "UPDATE retake_sessions SET status = 'teams', map_candidates = NULL, map_votes = '{}', chosen_map = NULL WHERE code = ?"
+      "UPDATE retake_sessions SET status = 'teams', map_candidates = NULL, map_votes = '{}', chosen_map = NULL, map_vote_deadline = NULL WHERE code = ?"
     ).run(code);
   })();
 
+  // Deleting the team_draft rows doesn't cancel any pending in-memory
+  // timers on its own.
+  clearTeamPickTimer(code, "A");
+  clearTeamPickTimer(code, "B");
+  clearMapVoteTimer(code);
+
   return publishAndReturn(code, player.id);
+}
+
+// Core pick logic, shared by the authenticated public API (pickAgent) and
+// the timer-driven auto-pick (teamPickTimeout, which has no player token to
+// check — it's the server acting on an already-fresh, already-verified
+// session row).
+function applyRetakePick(session: RetakeSessionRow, team: RetakeTeamId, playerId: string, agentId: string): void {
+  const code = session.code;
+
+  const draft = getTeamDraftRow(code, team);
+  if (!draft) throw new ApiError(409, "Your team's draft hasn't started yet.");
+
+  const turnOrder = JSON.parse(draft.turn_order ?? "[]") as string[];
+  const currentTurnPlayerId = turnOrder[draft.current_turn_index];
+  if (currentTurnPlayerId !== playerId) {
+    throw new ApiError(403, "It's not your turn.");
+  }
+
+  const currentChoices = JSON.parse(draft.current_choices ?? "[]") as string[];
+  if (!currentChoices.includes(agentId)) {
+    throw new ApiError(400, "That agent isn't one of your current choices.");
+  }
+
+  const pool = (JSON.parse(draft.agent_pool ?? "[]") as string[]).filter((id) => id !== agentId);
+  const nextIndex = draft.current_turn_index + 1;
+  const teamDone = nextIndex >= turnOrder.length;
+  const nextChoices = teamDone ? null : sampleN(pool, 2);
+  const nextDeadline = teamDone ? null : Date.now() + PICK_TIMEOUT_MS;
+
+  db.transaction(() => {
+    db.prepare("UPDATE retake_players SET assigned_agent = ? WHERE id = ?").run(agentId, playerId);
+    db.prepare(
+      "UPDATE retake_team_draft SET agent_pool = ?, current_turn_index = ?, current_choices = ?, pick_deadline = ? WHERE session_code = ? AND team = ?"
+    ).run(
+      JSON.stringify(pool),
+      nextIndex,
+      nextChoices ? JSON.stringify(nextChoices) : null,
+      nextDeadline,
+      code,
+      team
+    );
+
+    const allPlayers = getPlayerRows(code);
+    const bothTeamsDone = allPlayers.length === RETAKE_REQUIRED_PLAYERS && allPlayers.every((p) => p.assigned_agent);
+    if (bothTeamsDone) {
+      db.prepare("UPDATE retake_sessions SET status = 'complete' WHERE code = ?").run(code);
+    }
+  })();
+
+  if (teamDone || nextDeadline === null) {
+    clearTeamPickTimer(code, team);
+  } else {
+    scheduleTeamPickTimer(code, team, nextDeadline);
+  }
 }
 
 export function pickAgent(code: string, playerId: string, token: string, agentId: string): RetakeSessionState {
@@ -492,37 +694,6 @@ export function pickAgent(code: string, playerId: string, token: string, agentId
     throw new ApiError(403, "You aren't on a team.");
   }
 
-  const draft = getTeamDraftRow(code, player.team);
-  if (!draft) throw new ApiError(409, "Your team's draft hasn't started yet.");
-
-  const turnOrder = JSON.parse(draft.turn_order ?? "[]") as string[];
-  const currentTurnPlayerId = turnOrder[draft.current_turn_index];
-  if (currentTurnPlayerId !== player.id) {
-    throw new ApiError(403, "It's not your turn.");
-  }
-
-  const currentChoices = JSON.parse(draft.current_choices ?? "[]") as string[];
-  if (!currentChoices.includes(agentId)) {
-    throw new ApiError(400, "That agent isn't one of your current choices.");
-  }
-
-  const pool = (JSON.parse(draft.agent_pool ?? "[]") as string[]).filter((id) => id !== agentId);
-  const nextIndex = draft.current_turn_index + 1;
-  const teamDone = nextIndex >= turnOrder.length;
-  const nextChoices = teamDone ? null : sampleN(pool, 2);
-
-  db.transaction(() => {
-    db.prepare("UPDATE retake_players SET assigned_agent = ? WHERE id = ?").run(agentId, player.id);
-    db.prepare(
-      "UPDATE retake_team_draft SET agent_pool = ?, current_turn_index = ?, current_choices = ? WHERE session_code = ? AND team = ?"
-    ).run(JSON.stringify(pool), nextIndex, nextChoices ? JSON.stringify(nextChoices) : null, code, player.team);
-
-    const allPlayers = getPlayerRows(code);
-    const bothTeamsDone = allPlayers.length === RETAKE_REQUIRED_PLAYERS && allPlayers.every((p) => p.assigned_agent);
-    if (bothTeamsDone) {
-      db.prepare("UPDATE retake_sessions SET status = 'complete' WHERE code = ?").run(code);
-    }
-  })();
-
+  applyRetakePick(session, player.team, player.id, agentId);
   return publishAndReturn(code, player.id);
 }

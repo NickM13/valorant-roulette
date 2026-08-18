@@ -8,6 +8,7 @@ import { randomId, randomToken } from "./ids";
 import {
   MAX_PLAYERS,
   MIN_PLAYERS_TO_START,
+  PICK_TIMEOUT_MS,
   SESSION_CODE_ALPHABET,
   SESSION_CODE_LENGTH,
 } from "./constants";
@@ -21,6 +22,7 @@ interface SessionRow {
   current_turn_index: number;
   agent_pool: string; // JSON string[]
   current_choices: string | null; // JSON string[]
+  pick_deadline: number | null; // epoch ms
   created_at: number;
 }
 
@@ -44,6 +46,60 @@ interface HistoryRow {
 
 function sampleTwo(pool: string[]): string[] {
   return sampleN(pool, 2);
+}
+
+// In-memory per-session auto-pick timers. Lost on process restart, but
+// resumeTimers() (called once at server startup) reschedules any that were
+// still pending using the deadline persisted in the DB — including firing
+// immediately for one whose deadline already passed while the process was
+// down.
+const pickTimers = new Map<string, NodeJS.Timeout>();
+
+function clearPickTimer(code: string): void {
+  const timer = pickTimers.get(code);
+  if (timer) {
+    clearTimeout(timer);
+    pickTimers.delete(code);
+  }
+}
+
+function schedulePickTimer(code: string, deadline: number): void {
+  clearPickTimer(code);
+  const delay = Math.max(0, deadline - Date.now());
+  const timer = setTimeout(() => autoPick(code), delay);
+  timer.unref();
+  pickTimers.set(code, timer);
+}
+
+// Fires when a player's 30s window elapses without a pick — locks in a
+// random one of their two offered agents on their behalf.
+function autoPick(code: string): void {
+  pickTimers.delete(code);
+  const session = getSessionRow(code);
+  if (!session || session.status !== "active") return;
+
+  const turnOrder = JSON.parse(session.turn_order ?? "[]") as string[];
+  const currentPlayerId = turnOrder[session.current_turn_index];
+  if (!currentPlayerId) return;
+
+  const choices = JSON.parse(session.current_choices ?? "[]") as string[];
+  if (choices.length === 0) return;
+
+  const agentId = sampleN(choices, 1)[0];
+  try {
+    applyPick(session, currentPlayerId, agentId);
+  } catch (err) {
+    console.error(`Auto-pick failed for session ${code}:`, err);
+  }
+}
+
+export function resumeTimers(): void {
+  const rows = db
+    .prepare("SELECT code, pick_deadline FROM sessions WHERE status = 'active' AND pick_deadline IS NOT NULL")
+    .all() as { code: string; pick_deadline: number }[];
+  for (const row of rows) {
+    schedulePickTimer(row.code, row.pick_deadline);
+  }
 }
 
 function generateSessionCode(): string {
@@ -114,10 +170,13 @@ function beginRound(code: string, playerIds: string[]): void {
   const turnOrder = shuffle(playerIds);
   const pool = allAgentIds();
   const firstChoices = sampleTwo(pool);
+  const deadline = Date.now() + PICK_TIMEOUT_MS;
 
   db.prepare(
-    `UPDATE sessions SET status = 'active', turn_order = ?, current_turn_index = 0, agent_pool = ?, current_choices = ? WHERE code = ?`
-  ).run(JSON.stringify(turnOrder), JSON.stringify(pool), JSON.stringify(firstChoices), code);
+    `UPDATE sessions SET status = 'active', turn_order = ?, current_turn_index = 0, agent_pool = ?, current_choices = ?, pick_deadline = ? WHERE code = ?`
+  ).run(JSON.stringify(turnOrder), JSON.stringify(pool), JSON.stringify(firstChoices), deadline, code);
+
+  schedulePickTimer(code, deadline);
 }
 
 function normalizeName(raw: unknown): string {
@@ -158,6 +217,7 @@ function toPublicState(code: string): SessionState {
     currentChoices: currentChoicesIds
       ? currentChoicesIds.map((id) => getAgent(id)).filter((a): a is NonNullable<typeof a> => !!a)
       : null,
+    pickDeadline: session.status === "active" ? session.pick_deadline : null,
     remainingAgentCount: (JSON.parse(session.agent_pool) as string[]).length,
     history: toPublicHistory(code, players),
   };
@@ -272,9 +332,11 @@ export function restartDraft(code: string, playerId: string, token: string): Ses
   return publishAndReturn(code);
 }
 
-export function pickAgent(code: string, playerId: string, token: string, agentId: string): SessionState {
-  const session = requireSession(code);
-  const player = requirePlayer(code, playerId, token);
+// Core pick logic, shared by the authenticated public API (pickAgent) and
+// the timer-driven auto-pick (autoPick, which has no player token to check —
+// it's the server acting on an already-fresh, already-verified session row).
+function applyPick(session: SessionRow, playerId: string, agentId: string): SessionState {
+  const code = session.code;
 
   if (session.status !== "active") {
     throw new ApiError(409, "The draft is not currently active.");
@@ -282,7 +344,7 @@ export function pickAgent(code: string, playerId: string, token: string, agentId
 
   const turnOrder = JSON.parse(session.turn_order ?? "[]") as string[];
   const currentTurnPlayerId = turnOrder[session.current_turn_index];
-  if (currentTurnPlayerId !== player.id) {
+  if (currentTurnPlayerId !== playerId) {
     throw new ApiError(403, "It's not your turn.");
   }
 
@@ -295,21 +357,35 @@ export function pickAgent(code: string, playerId: string, token: string, agentId
   const nextIndex = session.current_turn_index + 1;
   const isComplete = nextIndex >= turnOrder.length;
   const nextChoices = isComplete ? null : sampleTwo(pool);
+  const nextDeadline = isComplete ? null : Date.now() + PICK_TIMEOUT_MS;
 
   db.transaction(() => {
-    db.prepare("UPDATE players SET assigned_agent = ? WHERE id = ?").run(agentId, player.id);
+    db.prepare("UPDATE players SET assigned_agent = ? WHERE id = ?").run(agentId, playerId);
     db.prepare(
-      `UPDATE sessions SET agent_pool = ?, current_turn_index = ?, current_choices = ?, status = ? WHERE code = ?`
+      `UPDATE sessions SET agent_pool = ?, current_turn_index = ?, current_choices = ?, status = ?, pick_deadline = ? WHERE code = ?`
     ).run(
       JSON.stringify(pool),
       nextIndex,
       nextChoices ? JSON.stringify(nextChoices) : null,
       isComplete ? "complete" : "active",
+      nextDeadline,
       code
     );
   })();
 
+  if (isComplete || nextDeadline === null) {
+    clearPickTimer(code);
+  } else {
+    schedulePickTimer(code, nextDeadline);
+  }
+
   return publishAndReturn(code);
+}
+
+export function pickAgent(code: string, playerId: string, token: string, agentId: string): SessionState {
+  const session = requireSession(code);
+  const player = requirePlayer(code, playerId, token);
+  return applyPick(session, player.id, agentId);
 }
 
 export { AGENTS };

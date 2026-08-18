@@ -42,6 +42,9 @@ export interface SessionState {
   hostPlayerId: string | null;
   currentTurnPlayerId: string | null;
   currentChoices: AgentInfo[] | null;
+  // Epoch ms when the current pick auto-resolves if nobody picks in time.
+  // Null whenever there's no active turn (waiting/complete).
+  pickDeadline: number | null;
   remainingAgentCount: number;
   history: DraftHistoryEntry[];
 }
@@ -118,6 +121,9 @@ export interface RetakeTeamPublic {
   // team, or any team once the whole session is complete).
   currentTurnPlayerId: string | null;
   currentChoices: AgentInfo[] | null;
+  // Null unless the viewer can see this team's live draft (see above) AND
+  // a turn is actually in progress.
+  pickDeadline: number | null;
   done: boolean;
 }
 
@@ -129,6 +135,9 @@ export interface RetakeMapVote {
   myVote: string | null;
   chosenMap: MapInfo | null;
   tally: Record<string, number> | null;
+  // Epoch ms when voting auto-resolves (from whatever votes exist so far,
+  // or randomly if none) if it hasn't resolved naturally already.
+  voteDeadline: number | null;
 }
 
 export interface RetakeDraftHistoryResult {

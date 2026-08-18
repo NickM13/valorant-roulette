@@ -8,3 +8,8 @@ export const SESSION_CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 export const RETAKE_REQUIRED_PLAYERS = 6;
 export const RETAKE_PLAYERS_PER_TEAM = 3;
 export const RETAKE_MAP_VOTE_CANDIDATES = 3;
+
+// How long a player/team has before an auto-pick kicks in. Overridable via
+// env var so tests don't have to wait out the real 30s.
+export const PICK_TIMEOUT_MS = Number(process.env.PICK_TIMEOUT_MS) || 30_000;
+export const MAP_VOTE_TIMEOUT_MS = Number(process.env.MAP_VOTE_TIMEOUT_MS) || 30_000;

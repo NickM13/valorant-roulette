@@ -2,6 +2,7 @@ import { apiPost } from "./api.js";
 import { loadIdentity, saveIdentity, type StoredIdentity } from "./storage.js";
 import { agentIconImg } from "./icons.js";
 import { isSoundEnabled, playTurnChime, primeAudio, setSoundEnabled } from "./sound.js";
+import { startCountdown } from "./countdown.js";
 import type {
   AgentInfo,
   DraftHistoryEntry,
@@ -42,12 +43,14 @@ const historySection = document.querySelector<HTMLElement>("#history-section")!;
 const historyList = document.querySelector<HTMLElement>("#history-list")!;
 
 const soundToggle = document.querySelector<HTMLButtonElement>("#sound-toggle")!;
+const pickTimer = document.querySelector<HTMLElement>("#pick-timer")!;
 
 inviteLinkInput.value = `${window.location.origin}/s/${code}`;
 
 let identity: StoredIdentity | null = loadIdentity(code);
 let latestState: SessionState | null = null;
 let wasMyTurn = false;
+let stopPickCountdown: () => void = () => {};
 
 function renderSoundToggle(): void {
   const enabled = isSoundEnabled();
@@ -144,6 +147,9 @@ function render(state: SessionState): void {
   } else {
     statusMessage.textContent = "Draft complete! Here's the squad:";
   }
+
+  stopPickCountdown();
+  stopPickCountdown = startCountdown(pickTimer, state.pickDeadline, (s) => `⏱ auto-picks in ${s}s`);
 
   renderHistory(state.history);
 }

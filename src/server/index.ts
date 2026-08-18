@@ -7,6 +7,8 @@ import { sessionsRouter } from "./routes/sessions";
 import { retakeRouter } from "./routes/retake";
 import { attachSocketHandlers } from "./socket";
 import { attachRetakeSocketHandlers } from "./retakeSocket";
+import { resumeTimers as resumeSessionTimers } from "./sessionManager";
+import { resumeTimers as resumeRetakeTimers } from "./retakeManager";
 
 const app = express();
 const httpServer = http.createServer(app);
@@ -39,6 +41,13 @@ app.get("/r/:code", (_req, res) => {
 
 attachSocketHandlers(io);
 attachRetakeSocketHandlers(io);
+
+// Reschedule any pick/vote timers that were still pending when the process
+// last stopped (including a dev-mode auto-restart mid-draft) — otherwise a
+// turn or vote from before the restart would be stuck forever with no
+// auto-resolve.
+resumeSessionTimers();
+resumeRetakeTimers();
 
 const PORT = Number(process.env.PORT) || 3000;
 httpServer.listen(PORT, () => {

@@ -2,6 +2,7 @@ import { apiPost } from "./api.js";
 import { loadIdentity, saveIdentity, type StoredIdentity } from "./storage.js";
 import { agentIconImg, mapIconImg } from "./icons.js";
 import { isSoundEnabled, playTurnChime, primeAudio, setSoundEnabled } from "./sound.js";
+import { startCountdown } from "./countdown.js";
 import type {
   AgentInfo,
   AssignTeamRequest,
@@ -56,11 +57,13 @@ const mapBannerName = document.querySelector<HTMLElement>("#map-banner-name")!;
 const mapVoteCard = document.querySelector<HTMLElement>("#map-vote-card")!;
 const mapVoteChoices = document.querySelector<HTMLElement>("#map-vote-choices")!;
 const mapVoteStatus = document.querySelector<HTMLElement>("#map-vote-status")!;
+const mapVoteTimer = document.querySelector<HTMLElement>("#map-vote-timer")!;
 
 const draftCard = document.querySelector<HTMLElement>("#draft-card")!;
 const draftListA = document.querySelector<HTMLUListElement>("#draft-list-a")!;
 const draftListB = document.querySelector<HTMLUListElement>("#draft-list-b")!;
 const draftStatusMessage = document.querySelector<HTMLElement>("#draft-status-message")!;
+const draftPickTimer = document.querySelector<HTMLElement>("#draft-pick-timer")!;
 const draftChoices = document.querySelector<HTMLElement>("#draft-choices")!;
 const rerollButton = document.querySelector<HTMLButtonElement>("#reroll-button")!;
 
@@ -74,6 +77,8 @@ inviteLinkInput.value = `${window.location.origin}/r/${code}`;
 
 let identity: StoredIdentity | null = loadIdentity(code, STORAGE_PREFIX);
 let wasMyTurn = false;
+let stopMapVoteCountdown: () => void = () => {};
+let stopDraftPickCountdown: () => void = () => {};
 
 function setActionError(message: string): void {
   actionError.textContent = message;
@@ -107,9 +112,24 @@ function render(state: RetakeSessionState): void {
 
   if (state.status === "waiting") renderLobby(state);
   if (state.status === "teams") renderTeams(state, isHost);
-  if (state.status === "map_vote") renderMapVote(state);
+
+  if (state.status === "map_vote") {
+    renderMapVote(state);
+  } else {
+    // Not on the map-vote screen — make sure a countdown from a previous
+    // phase (or a previous round, after a reroll) isn't left ticking.
+    stopMapVoteCountdown();
+    mapVoteTimer.textContent = "";
+  }
+
   if (state.mapVote?.chosenMap) renderMapBanner(state.mapVote.chosenMap);
-  if (state.status === "drafting" || state.status === "complete") renderDraft(state, me);
+
+  if (state.status === "drafting" || state.status === "complete") {
+    renderDraft(state, me);
+  } else {
+    stopDraftPickCountdown();
+    draftPickTimer.textContent = "";
+  }
 
   const myTeam: RetakeTeamPublic | null = me?.team === "A" ? state.teamA : me?.team === "B" ? state.teamB : null;
   const isMyTurn = state.status === "drafting" && myTeam?.currentTurnPlayerId === identity?.playerId;
@@ -219,6 +239,9 @@ function renderMapVote(state: RetakeSessionState): void {
   } else {
     mapVoteStatus.textContent = `Pick your map. ${votedNames.length}/${state.players.length} have voted so far.`;
   }
+
+  stopMapVoteCountdown();
+  stopMapVoteCountdown = startCountdown(mapVoteTimer, vote.voteDeadline, (s) => `⏱ auto-resolves in ${s}s`);
 }
 
 function buildMapCard(map: MapInfo, selected: boolean): HTMLButtonElement {
@@ -267,6 +290,9 @@ function renderDraft(state: RetakeSessionState, me: RetakePlayerPublic | null): 
   } else {
     draftStatusMessage.textContent = "Drafting…";
   }
+
+  stopDraftPickCountdown();
+  stopDraftPickCountdown = startCountdown(draftPickTimer, myTeam?.pickDeadline ?? null, (s) => `⏱ auto-picks in ${s}s`);
 }
 
 function renderTeamDraftColumn(container: HTMLUListElement, team: RetakeTeamPublic | null): void {
