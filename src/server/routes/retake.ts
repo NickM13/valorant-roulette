@@ -102,6 +102,16 @@ retakeRouter.post(
 );
 
 retakeRouter.post(
+  "/:code/reroll",
+  asyncRoute((req, res) => {
+    const body = req.body as RetakeAuthRequest;
+    const code = String(req.params.code).toUpperCase();
+    const state = retakeManager.rerollDraft(code, body?.playerId, body?.token);
+    res.json(state);
+  })
+);
+
+retakeRouter.post(
   "/:code/pick",
   asyncRoute((req, res) => {
     const body = req.body as RetakePickAgentRequest;

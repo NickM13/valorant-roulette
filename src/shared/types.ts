@@ -131,6 +131,20 @@ export interface RetakeMapVote {
   tally: Record<string, number> | null;
 }
 
+export interface RetakeDraftHistoryResult {
+  playerId: string;
+  playerName: string;
+  team: RetakeTeamId;
+  agent: AgentInfo;
+}
+
+export interface RetakeDraftHistoryEntry {
+  round: number;
+  completedAt: number;
+  map: MapInfo;
+  results: RetakeDraftHistoryResult[];
+}
+
 export interface RetakeSessionState {
   code: string;
   status: RetakeStatus;
@@ -140,6 +154,7 @@ export interface RetakeSessionState {
   teamA: RetakeTeamPublic | null;
   teamB: RetakeTeamPublic | null;
   mapVote: RetakeMapVote | null;
+  history: RetakeDraftHistoryEntry[];
 }
 
 export interface CreateRetakeSessionRequest {

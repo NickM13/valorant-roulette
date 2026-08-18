@@ -14,6 +14,7 @@ import {
   SESSION_CODE_LENGTH,
 } from "./constants";
 import type {
+  RetakeDraftHistoryEntry,
   RetakePlayerPublic,
   RetakeSessionState,
   RetakeStatus,
@@ -49,6 +50,15 @@ interface RetakeTeamDraftRow {
   current_turn_index: number;
   agent_pool: string | null; // JSON string[]
   current_choices: string | null; // JSON string[]
+}
+
+interface RetakeHistoryRow {
+  id: number;
+  session_code: string;
+  round: number;
+  completed_at: number;
+  map: string;
+  results: string; // JSON: { playerId: string; team: RetakeTeamId; agentId: string }[]
 }
 
 function generateSessionCode(): string {
@@ -153,6 +163,35 @@ function toTeamPublic(
   };
 }
 
+function getHistoryRows(code: string): RetakeHistoryRow[] {
+  return db
+    .prepare("SELECT * FROM retake_history WHERE session_code = ? ORDER BY round ASC")
+    .all(code) as RetakeHistoryRow[];
+}
+
+function toPublicHistory(code: string, players: RetakePlayerRow[]): RetakeDraftHistoryEntry[] {
+  const nameById = new Map(players.map((p) => [p.id, p.name]));
+  return getHistoryRows(code)
+    .map((row) => {
+      const map = getMap(row.map);
+      if (!map) return null;
+      const results = JSON.parse(row.results) as { playerId: string; team: RetakeTeamId; agentId: string }[];
+      return {
+        round: row.round,
+        completedAt: row.completed_at,
+        map,
+        results: results
+          .map((r) => {
+            const agent = getAgent(r.agentId);
+            if (!agent) return null;
+            return { playerId: r.playerId, playerName: nameById.get(r.playerId) ?? "Unknown", team: r.team, agent };
+          })
+          .filter((r): r is NonNullable<typeof r> => !!r),
+      };
+    })
+    .filter((r): r is NonNullable<typeof r> => !!r);
+}
+
 function getStateForViewer(code: string, viewerPlayerId: string | null): RetakeSessionState {
   const session = requireSession(code);
   const players = getPlayerRows(code);
@@ -194,6 +233,7 @@ function getStateForViewer(code: string, viewerPlayerId: string | null): RetakeS
     teamA,
     teamB,
     mapVote,
+    history: toPublicHistory(code, players),
   };
 }
 
@@ -405,6 +445,37 @@ export function voteMap(code: string, playerId: string, token: string, mapId: st
 
     beginTeamDraft(code, "A", players.filter((p) => p.team === "A").map((p) => p.id));
     beginTeamDraft(code, "B", players.filter((p) => p.team === "B").map((p) => p.id));
+  })();
+
+  return publishAndReturn(code, player.id);
+}
+
+export function rerollDraft(code: string, playerId: string, token: string): RetakeSessionState {
+  const session = requireSession(code);
+  const player = requirePlayer(code, playerId, token);
+  requireHost(session, player);
+
+  if (session.status !== "complete") {
+    throw new ApiError(409, "You can only reroll once a draft is complete.");
+  }
+  if (!session.chosen_map) {
+    throw new ApiError(409, "Nothing to reroll yet.");
+  }
+
+  const players = getPlayerRows(code);
+  const nextRound = getHistoryRows(code).length + 1;
+  const results = players.map((p) => ({ playerId: p.id, team: p.team, agentId: p.assigned_agent }));
+
+  db.transaction(() => {
+    db.prepare(
+      "INSERT INTO retake_history (session_code, round, completed_at, map, results) VALUES (?, ?, ?, ?, ?)"
+    ).run(code, nextRound, Date.now(), session.chosen_map, JSON.stringify(results));
+
+    db.prepare("UPDATE retake_players SET team = NULL, assigned_agent = NULL WHERE session_code = ?").run(code);
+    db.prepare("DELETE FROM retake_team_draft WHERE session_code = ?").run(code);
+    db.prepare(
+      "UPDATE retake_sessions SET status = 'teams', map_candidates = NULL, map_votes = '{}', chosen_map = NULL WHERE code = ?"
+    ).run(code);
   })();
 
   return publishAndReturn(code, player.id);

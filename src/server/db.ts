@@ -74,4 +74,15 @@ db.exec(`
     current_choices TEXT,
     PRIMARY KEY (session_code, team)
   );
+
+  CREATE TABLE IF NOT EXISTS retake_history (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    session_code TEXT NOT NULL REFERENCES retake_sessions(code),
+    round INTEGER NOT NULL,
+    completed_at INTEGER NOT NULL,
+    map TEXT NOT NULL,
+    results TEXT NOT NULL
+  );
+
+  CREATE INDEX IF NOT EXISTS idx_retake_history_session ON retake_history(session_code);
 `);

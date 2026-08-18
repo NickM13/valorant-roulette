@@ -7,6 +7,7 @@ import type {
   JoinRetakeSessionResponse,
   MapInfo,
   RetakeAuthRequest,
+  RetakeDraftHistoryEntry,
   RetakePickAgentRequest,
   RetakePlayerPublic,
   RetakeSessionState,
@@ -60,6 +61,10 @@ const draftListA = document.querySelector<HTMLUListElement>("#draft-list-a")!;
 const draftListB = document.querySelector<HTMLUListElement>("#draft-list-b")!;
 const draftStatusMessage = document.querySelector<HTMLElement>("#draft-status-message")!;
 const draftChoices = document.querySelector<HTMLElement>("#draft-choices")!;
+const rerollButton = document.querySelector<HTMLButtonElement>("#reroll-button")!;
+
+const historySection = document.querySelector<HTMLElement>("#retake-history-section")!;
+const historyList = document.querySelector<HTMLElement>("#retake-history-list")!;
 
 const actionError = document.querySelector<HTMLElement>("#retake-action-error")!;
 
@@ -87,6 +92,11 @@ function render(state: RetakeSessionState): void {
   if (state.status === "map_vote") renderMapVote(state);
   if (state.mapVote?.chosenMap) renderMapBanner(state.mapVote.chosenMap);
   if (state.status === "drafting" || state.status === "complete") renderDraft(state, me);
+
+  rerollButton.classList.toggle("hidden", state.status !== "complete" || !isHost);
+  rerollButton.disabled = false;
+
+  renderHistory(state.history);
 }
 
 function playerLabel(p: RetakePlayerPublic): string {
@@ -284,6 +294,53 @@ function renderTeamDraftColumn(container: HTMLUListElement, team: RetakeTeamPubl
   }
 }
 
+function renderHistory(history: RetakeDraftHistoryEntry[]): void {
+  historySection.classList.toggle("hidden", history.length === 0);
+  historyList.innerHTML = "";
+
+  for (const entry of history.slice().reverse()) {
+    const item = document.createElement("li");
+    item.className = "history-entry";
+
+    const heading = document.createElement("div");
+    heading.className = "history-heading";
+    const when = new Date(entry.completedAt).toLocaleString();
+    heading.textContent = `Round #${entry.round} — ${entry.map.name} — ${when}`;
+    item.appendChild(heading);
+
+    const teamsWrap = document.createElement("div");
+    teamsWrap.className = "history-retake-teams";
+
+    for (const teamId of ["A", "B"] as RetakeTeamId[]) {
+      const teamResults = entry.results.filter((r) => r.team === teamId);
+      const teamBlock = document.createElement("div");
+      const teamHeading = document.createElement("div");
+      teamHeading.className = "history-retake-team-heading";
+      teamHeading.textContent = `Team ${teamId}`;
+      teamBlock.appendChild(teamHeading);
+
+      const resultList = document.createElement("ul");
+      resultList.className = "history-results";
+      for (const result of teamResults) {
+        const resultItem = document.createElement("li");
+        const nameSpan = document.createElement("span");
+        nameSpan.textContent = result.playerName;
+        const agentSpan = document.createElement("span");
+        agentSpan.textContent = result.agent.name;
+        agentSpan.style.color = result.agent.color;
+        resultItem.appendChild(nameSpan);
+        resultItem.appendChild(agentSpan);
+        resultList.appendChild(resultItem);
+      }
+      teamBlock.appendChild(resultList);
+      teamsWrap.appendChild(teamBlock);
+    }
+
+    item.appendChild(teamsWrap);
+    historyList.appendChild(item);
+  }
+}
+
 function renderRetakeChoiceCard(agent: AgentInfo): HTMLButtonElement {
   const button = document.createElement("button");
   button.type = "button";
@@ -361,6 +418,19 @@ async function pick(agentId: string): Promise<void> {
     setActionError(err instanceof Error ? err.message : "Could not lock in that pick.");
   }
 }
+
+rerollButton.addEventListener("click", async () => {
+  if (!identity) return;
+  setActionError("");
+  rerollButton.disabled = true;
+  const payload: RetakeAuthRequest = { playerId: identity.playerId, token: identity.token };
+  try {
+    await apiPost(`/api/retake/sessions/${code}/reroll`, payload);
+  } catch (err) {
+    setActionError(err instanceof Error ? err.message : "Could not reroll.");
+    rerollButton.disabled = false;
+  }
+});
 
 copyButton.addEventListener("click", async () => {
   try {
