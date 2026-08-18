@@ -1,6 +1,7 @@
 import { apiPost } from "./api.js";
 import { loadIdentity, saveIdentity, type StoredIdentity } from "./storage.js";
 import { agentIconImg, mapIconImg } from "./icons.js";
+import { isSoundEnabled, playTurnChime, primeAudio, setSoundEnabled } from "./sound.js";
 import type {
   AgentInfo,
   AssignTeamRequest,
@@ -67,14 +68,31 @@ const historySection = document.querySelector<HTMLElement>("#retake-history-sect
 const historyList = document.querySelector<HTMLElement>("#retake-history-list")!;
 
 const actionError = document.querySelector<HTMLElement>("#retake-action-error")!;
+const soundToggle = document.querySelector<HTMLButtonElement>("#sound-toggle")!;
 
 inviteLinkInput.value = `${window.location.origin}/r/${code}`;
 
 let identity: StoredIdentity | null = loadIdentity(code, STORAGE_PREFIX);
+let wasMyTurn = false;
 
 function setActionError(message: string): void {
   actionError.textContent = message;
 }
+
+function renderSoundToggle(): void {
+  const enabled = isSoundEnabled();
+  soundToggle.textContent = enabled ? "🔔" : "🔕";
+  soundToggle.setAttribute("aria-label", enabled ? "Turn sound on — click to mute" : "Turn sound off — click to unmute");
+  soundToggle.title = soundToggle.getAttribute("aria-label")!;
+}
+
+soundToggle.addEventListener("click", () => {
+  setSoundEnabled(!isSoundEnabled());
+  primeAudio();
+  renderSoundToggle();
+});
+
+renderSoundToggle();
 
 function render(state: RetakeSessionState): void {
   codeLabel.textContent = state.code;
@@ -92,6 +110,11 @@ function render(state: RetakeSessionState): void {
   if (state.status === "map_vote") renderMapVote(state);
   if (state.mapVote?.chosenMap) renderMapBanner(state.mapVote.chosenMap);
   if (state.status === "drafting" || state.status === "complete") renderDraft(state, me);
+
+  const myTeam: RetakeTeamPublic | null = me?.team === "A" ? state.teamA : me?.team === "B" ? state.teamB : null;
+  const isMyTurn = state.status === "drafting" && myTeam?.currentTurnPlayerId === identity?.playerId;
+  if (isMyTurn && !wasMyTurn) playTurnChime();
+  wasMyTurn = isMyTurn;
 
   rerollButton.classList.toggle("hidden", state.status !== "complete" || !isHost);
   rerollButton.disabled = false;
@@ -399,6 +422,7 @@ confirmTeamsButton.addEventListener("click", async () => {
 
 async function voteMap(mapId: string): Promise<void> {
   if (!identity) return;
+  primeAudio();
   setActionError("");
   const payload: VoteMapRequest = { playerId: identity.playerId, token: identity.token, mapId };
   try {
@@ -410,6 +434,7 @@ async function voteMap(mapId: string): Promise<void> {
 
 async function pick(agentId: string): Promise<void> {
   if (!identity) return;
+  primeAudio();
   setActionError("");
   const payload: RetakePickAgentRequest = { playerId: identity.playerId, token: identity.token, agentId };
   try {
@@ -459,6 +484,7 @@ function enterApp(): void {
 
 joinForm.addEventListener("submit", async (event) => {
   event.preventDefault();
+  primeAudio();
   joinError.textContent = "";
   const submitButton = joinForm.querySelector<HTMLButtonElement>("button[type=submit]")!;
   submitButton.disabled = true;

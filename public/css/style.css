@@ -161,6 +161,19 @@ button:disabled {
   font-size: 0.85rem;
 }
 
+.icon-button {
+  background: transparent;
+  border: 1px solid var(--border);
+  color: var(--text);
+  padding: 0.4rem 0.55rem;
+  font-size: 1rem;
+  line-height: 1;
+}
+
+.icon-button:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+
 .player-list {
   list-style: none;
   margin: 0;

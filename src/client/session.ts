@@ -1,6 +1,7 @@
 import { apiPost } from "./api.js";
 import { loadIdentity, saveIdentity, type StoredIdentity } from "./storage.js";
 import { agentIconImg } from "./icons.js";
+import { isSoundEnabled, playTurnChime, primeAudio, setSoundEnabled } from "./sound.js";
 import type {
   AgentInfo,
   DraftHistoryEntry,
@@ -40,10 +41,28 @@ const actionError = document.querySelector<HTMLElement>("#action-error")!;
 const historySection = document.querySelector<HTMLElement>("#history-section")!;
 const historyList = document.querySelector<HTMLElement>("#history-list")!;
 
+const soundToggle = document.querySelector<HTMLButtonElement>("#sound-toggle")!;
+
 inviteLinkInput.value = `${window.location.origin}/s/${code}`;
 
 let identity: StoredIdentity | null = loadIdentity(code);
 let latestState: SessionState | null = null;
+let wasMyTurn = false;
+
+function renderSoundToggle(): void {
+  const enabled = isSoundEnabled();
+  soundToggle.textContent = enabled ? "🔔" : "🔕";
+  soundToggle.setAttribute("aria-label", enabled ? "Turn sound on — click to mute" : "Turn sound off — click to unmute");
+  soundToggle.title = soundToggle.getAttribute("aria-label")!;
+}
+
+soundToggle.addEventListener("click", () => {
+  setSoundEnabled(!isSoundEnabled());
+  primeAudio();
+  renderSoundToggle();
+});
+
+renderSoundToggle();
 
 function render(state: SessionState): void {
   latestState = state;
@@ -95,6 +114,9 @@ function render(state: SessionState): void {
 
   const isHost = state.hostPlayerId === identity?.playerId;
   const isMyTurn = state.status === "active" && state.currentTurnPlayerId === identity?.playerId;
+
+  if (isMyTurn && !wasMyTurn) playTurnChime();
+  wasMyTurn = isMyTurn;
 
   startButton.classList.toggle("hidden", state.status !== "waiting" || !isHost);
   startButton.disabled = state.players.length < state.minPlayers;
@@ -183,6 +205,7 @@ function renderChoiceCard(agent: AgentInfo): HTMLButtonElement {
 
 async function pick(agentId: string): Promise<void> {
   if (!identity) return;
+  primeAudio();
   actionError.textContent = "";
   const payload: PickAgentRequest = { playerId: identity.playerId, token: identity.token, agentId };
   try {
@@ -194,6 +217,7 @@ async function pick(agentId: string): Promise<void> {
 
 startButton.addEventListener("click", async () => {
   if (!identity) return;
+  primeAudio();
   actionError.textContent = "";
   startButton.disabled = true;
   const payload: StartDraftRequest = { playerId: identity.playerId, token: identity.token };
@@ -245,6 +269,7 @@ function enterApp(): void {
 
 joinForm.addEventListener("submit", async (event) => {
   event.preventDefault();
+  primeAudio();
   joinError.textContent = "";
   const submitButton = joinForm.querySelector<HTMLButtonElement>("button[type=submit]")!;
   submitButton.disabled = true;
