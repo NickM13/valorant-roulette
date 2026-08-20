@@ -1,6 +1,9 @@
 import { apiPost } from "./api.js";
 import { saveIdentity } from "./storage.js";
+import { renderHotBar } from "./hotbar.js";
 import type { CreateRetakeSessionResponse } from "../shared/types";
+
+renderHotBar("retake");
 
 const createForm = document.querySelector<HTMLFormElement>("#create-form")!;
 const createNameInput = document.querySelector<HTMLInputElement>("#create-name")!;

@@ -1,6 +1,12 @@
 import { apiPost } from "./api.js";
 import { saveIdentity } from "./storage.js";
+import { renderHotBar } from "./hotbar.js";
+import { renderYourSessions } from "./yourSessions.js";
 import type { CreateSessionResponse } from "../shared/types";
+
+renderHotBar("home");
+const yourSessions = document.querySelector<HTMLElement>("#your-sessions");
+if (yourSessions) void renderYourSessions(yourSessions);
 
 const createForm = document.querySelector<HTMLFormElement>("#create-form")!;
 const createNameInput = document.querySelector<HTMLInputElement>("#create-name")!;

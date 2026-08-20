@@ -23,7 +23,55 @@ body {
 .page {
   max-width: 860px;
   margin: 0 auto;
-  padding: 2.5rem 1.25rem 4rem;
+  padding: 2rem 1.25rem 4rem;
+}
+
+.hotbar {
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-panel);
+}
+
+.hotbar-inner {
+  max-width: 860px;
+  margin: 0 auto;
+  padding: 0.85rem 1.25rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.hotbar-brand {
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  font-size: 0.9rem;
+  color: var(--text);
+  text-decoration: none;
+}
+
+.hotbar-nav {
+  display: flex;
+  gap: 1.25rem;
+}
+
+.hotbar-link {
+  color: var(--text-dim);
+  text-decoration: none;
+  font-size: 0.9rem;
+  font-weight: 600;
+  padding-bottom: 0.2rem;
+  border-bottom: 2px solid transparent;
+}
+
+.hotbar-link:hover {
+  color: var(--text);
+}
+
+.hotbar-link--active {
+  color: var(--text);
+  border-bottom-color: var(--accent);
 }
 
 .mode-link {
@@ -346,6 +394,100 @@ button:disabled {
 
 .history-results li span:last-child {
   font-weight: 600;
+}
+
+/* --- Home page: "your sessions" --- */
+
+.your-sessions h2 {
+  margin-top: 0;
+  font-size: 1.1rem;
+}
+
+.your-sessions-loading {
+  color: var(--text-dim);
+  font-size: 0.9rem;
+  margin: 0;
+}
+
+.session-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.session-row {
+  border-bottom: 1px solid var(--border);
+}
+
+.session-row:last-child {
+  border-bottom: none;
+}
+
+.session-row-link {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.7rem 0.3rem;
+  color: var(--text);
+  text-decoration: none;
+  border-radius: 6px;
+}
+
+.session-row-link:hover {
+  background: rgba(255, 70, 85, 0.06);
+}
+
+.session-row-info {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+}
+
+.mode-badge {
+  font-size: 0.7rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-dim);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 0.15rem 0.4rem;
+}
+
+.session-row-code {
+  font-weight: 700;
+  letter-spacing: 0.06em;
+}
+
+.status-badge {
+  font-size: 0.75rem;
+  font-weight: 600;
+  padding: 0.15rem 0.55rem;
+  border-radius: 999px;
+  background: var(--border);
+  color: var(--text-dim);
+}
+
+.status-badge--inprogress {
+  background: rgba(255, 70, 85, 0.15);
+  color: var(--accent);
+}
+
+.status-badge--complete {
+  background: transparent;
+  border: 1px solid var(--border);
+  color: var(--text-dim);
+}
+
+.session-row-count {
+  color: var(--text-dim);
+  font-size: 0.85rem;
+}
+
+.session-row-arrow {
+  color: var(--text-dim);
 }
 
 /* --- 3v3 Retake mode --- */

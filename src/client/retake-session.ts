@@ -4,6 +4,7 @@ import { agentIconImg, mapIconImg } from "./icons.js";
 import { isSoundEnabled, playTurnChime, primeAudio, setSoundEnabled } from "./sound.js";
 import { startCountdown } from "./countdown.js";
 import { connect } from "./socket.js";
+import { renderHotBar } from "./hotbar.js";
 import type {
   AgentInfo,
   AssignTeamRequest,
@@ -18,6 +19,8 @@ import type {
   RetakeTeamPublic,
   VoteMapRequest,
 } from "../shared/types";
+
+renderHotBar("retake-session");
 
 const code = window.location.pathname.split("/").filter(Boolean).pop()!.toUpperCase();
 const STORAGE_PREFIX = "vr-retake";

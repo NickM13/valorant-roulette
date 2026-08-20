@@ -4,6 +4,7 @@ import { agentIconImg } from "./icons.js";
 import { isSoundEnabled, playTurnChime, primeAudio, setSoundEnabled } from "./sound.js";
 import { startCountdown } from "./countdown.js";
 import { connect } from "./socket.js";
+import { renderHotBar } from "./hotbar.js";
 import type {
   AgentInfo,
   DraftHistoryEntry,
@@ -12,6 +13,8 @@ import type {
   SessionState,
   StartDraftRequest,
 } from "../shared/types";
+
+renderHotBar("session");
 
 const code = window.location.pathname.split("/").filter(Boolean).pop()!.toUpperCase();
 
