@@ -3,6 +3,7 @@ import { loadIdentity, saveIdentity, type StoredIdentity } from "./storage.js";
 import { agentIconImg, mapIconImg } from "./icons.js";
 import { isSoundEnabled, playTurnChime, primeAudio, setSoundEnabled } from "./sound.js";
 import { startCountdown } from "./countdown.js";
+import { connect } from "./socket.js";
 import type {
   AgentInfo,
   AssignTeamRequest,
@@ -17,11 +18,6 @@ import type {
   RetakeTeamPublic,
   VoteMapRequest,
 } from "../shared/types";
-
-declare const io: (opts?: Record<string, unknown>) => {
-  on: (event: string, cb: (...args: any[]) => void) => void;
-  emit: (event: string, ...args: any[]) => void;
-};
 
 const code = window.location.pathname.split("/").filter(Boolean).pop()!.toUpperCase();
 const STORAGE_PREFIX = "vr-retake";
@@ -494,7 +490,7 @@ copyButton.addEventListener("click", async () => {
 });
 
 function connectSocket(): void {
-  const socket = io();
+  const socket = connect(`/ws/retake/${code}`);
   socket.on("connect", () => socket.emit("retake:subscribe", { code, playerId: identity?.playerId, token: identity?.token }));
   socket.on("retake:update", (state: RetakeSessionState) => render(state));
   socket.on("retake:error", (message: string) => {

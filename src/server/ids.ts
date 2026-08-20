@@ -1,10 +1,17 @@
-import crypto from "node:crypto";
+// Uses the standard Web Crypto API (available natively on Workers) rather
+// than node:crypto, so player ids and bearer tokens stay cryptographically
+// random without needing Node compat.
 
-// Shared by sessionManager.ts (FFA draft) and retakeManager.ts (3v3 mode).
+function randomHex(byteLength: number): string {
+  const bytes = new Uint8Array(byteLength);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
 export function randomId(): string {
-  return crypto.randomBytes(12).toString("hex");
+  return randomHex(12);
 }
 
 export function randomToken(): string {
-  return crypto.randomBytes(24).toString("hex");
+  return randomHex(24);
 }

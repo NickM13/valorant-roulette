@@ -3,6 +3,7 @@ import { loadIdentity, saveIdentity, type StoredIdentity } from "./storage.js";
 import { agentIconImg } from "./icons.js";
 import { isSoundEnabled, playTurnChime, primeAudio, setSoundEnabled } from "./sound.js";
 import { startCountdown } from "./countdown.js";
+import { connect } from "./socket.js";
 import type {
   AgentInfo,
   DraftHistoryEntry,
@@ -11,13 +12,6 @@ import type {
   SessionState,
   StartDraftRequest,
 } from "../shared/types";
-
-// socket.io-client is loaded globally via /socket.io/socket.io.js (served by
-// the same Express + socket.io server) — no bundler, no npm package needed.
-declare const io: (opts?: Record<string, unknown>) => {
-  on: (event: string, cb: (...args: any[]) => void) => void;
-  emit: (event: string, ...args: any[]) => void;
-};
 
 const code = window.location.pathname.split("/").filter(Boolean).pop()!.toUpperCase();
 
@@ -259,7 +253,7 @@ copyButton.addEventListener("click", async () => {
 });
 
 function connectSocket(): void {
-  const socket = io();
+  const socket = connect(`/ws/sessions/${code}`);
   socket.on("connect", () => socket.emit("session:subscribe", code));
   socket.on("session:update", (state: SessionState) => render(state));
   socket.on("session:error", (message: string) => {

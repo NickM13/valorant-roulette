@@ -6,3 +6,4 @@ data/
 *.db-journal
 *.log
 .DS_Store
+.wrangler/

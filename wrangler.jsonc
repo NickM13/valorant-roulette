@@ -1,0 +1,33 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "valorant-roulette",
+  "main": "src/server/worker.ts",
+  "compatibility_date": "2026-08-19",
+
+  // Serves everything in public/ (images, css, compiled client JS, HTML
+  // shells) directly — the Worker's fetch handler only runs for /api/*,
+  // /ws/*, and the clean /s/:code, /r/:code, /retake URLs (see worker.ts).
+  "assets": {
+    "directory": "public",
+    "binding": "ASSETS",
+    // Default asset serving redirects /foo.html -> /foo, which would break
+    // the /s/:code -> session.html rewrite in worker.ts (the browser would
+    // get redirected off the session URL entirely). Serve exact paths as-is.
+    "html_handling": "none"
+  },
+
+  // One Durable Object instance per session code (idFromName(code)), each
+  // with its own embedded SQLite storage.
+  "durable_objects": {
+    "bindings": [
+      { "name": "FFA_SESSION", "class_name": "FfaSessionDurableObject" },
+      { "name": "RETAKE_SESSION", "class_name": "RetakeSessionDurableObject" }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": ["FfaSessionDurableObject", "RetakeSessionDurableObject"]
+    }
+  ]
+}
